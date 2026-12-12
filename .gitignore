@@ -1,5 +1,37 @@
 # Database files
+/nachweise/
+/app/client/build/
+/app/client/dist/
+/app/client/lokal/
+*.exe
+*.dll
+*.dpapi
+*.log
+*.state
+*.jsonl
+*.bin
+*.pem
+*.key
+.env
+.env.*
+*.spec
+.venv/
+*.nds
+*.dsv
+*.ds?
+*.sav
+*.zip
+profile.json
+SoulLink.lua
+*.secret
+queue/
+app/data/
+!app/data/encounters/.gitkeep
+*.sqlite3-journal
 *.db
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
 
 # Encounter JSON queue
 data/encounters/*.json

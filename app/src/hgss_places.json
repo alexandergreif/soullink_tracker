@@ -1,0 +1,922 @@
+{
+  "s206": {
+    "name": "Turmruine",
+    "maps": [
+      7,
+      217
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r1": {
+    "name": "Route 1",
+    "maps": [
+      9
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r2": {
+    "name": "Route 2",
+    "maps": [
+      10,
+      414
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r3": {
+    "name": "Route 3",
+    "maps": [
+      11
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r4": {
+    "name": "Route 4",
+    "maps": [
+      12
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r5": {
+    "name": "Route 5",
+    "maps": [
+      13
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r6": {
+    "name": "Route 6",
+    "maps": [
+      14
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r7": {
+    "name": "Route 7",
+    "maps": [
+      15
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r8": {
+    "name": "Route 8",
+    "maps": [
+      16
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r9": {
+    "name": "Route 9",
+    "maps": [
+      17
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r10": {
+    "name": "Route 10",
+    "maps": [
+      18
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r11": {
+    "name": "Route 11",
+    "maps": [
+      19
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r12": {
+    "name": "Route 12",
+    "maps": [
+      20
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "r13": {
+    "name": "Route 13",
+    "maps": [
+      21
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r14": {
+    "name": "Route 14",
+    "maps": [
+      22
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r15": {
+    "name": "Route 15",
+    "maps": [
+      23
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r17": {
+    "name": "Route 17",
+    "maps": [
+      25
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r18": {
+    "name": "Route 18",
+    "maps": [
+      26
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r22": {
+    "name": "Route 22",
+    "maps": [
+      27
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r24": {
+    "name": "Route 24",
+    "maps": [
+      28
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r25": {
+    "name": "Route 25",
+    "maps": [
+      29
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r26": {
+    "name": "Route 26",
+    "maps": [
+      30
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r27": {
+    "name": "Route 27",
+    "maps": [
+      31
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r28": {
+    "name": "Route 28",
+    "maps": [
+      32
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r29": {
+    "name": "Route 29",
+    "maps": [
+      33
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r30": {
+    "name": "Route 30",
+    "maps": [
+      34
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r31": {
+    "name": "Route 31",
+    "maps": [
+      35
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r32": {
+    "name": "Route 32",
+    "maps": [
+      36
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r33": {
+    "name": "Route 33",
+    "maps": [
+      37
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r34": {
+    "name": "Route 34",
+    "maps": [
+      38
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r35": {
+    "name": "Route 35",
+    "maps": [
+      39
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r36": {
+    "name": "Route 36",
+    "maps": [
+      40
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r37": {
+    "name": "Route 37",
+    "maps": [
+      41
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r38": {
+    "name": "Route 38",
+    "maps": [
+      42
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r39": {
+    "name": "Route 39",
+    "maps": [
+      43
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r42": {
+    "name": "Route 42",
+    "maps": [
+      44
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r43": {
+    "name": "Route 43",
+    "maps": [
+      45
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r44": {
+    "name": "Route 44",
+    "maps": [
+      46
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r45": {
+    "name": "Route 45",
+    "maps": [
+      47
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r46": {
+    "name": "Route 46",
+    "maps": [
+      48
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "s138": {
+    "name": "Alabastia",
+    "maps": [
+      49
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "s139": {
+    "name": "Vertania City",
+    "maps": [
+      50
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "s141": {
+    "name": "Azuria City",
+    "maps": [
+      52
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "s143": {
+    "name": "Orania City",
+    "maps": [
+      54
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "s144": {
+    "name": "Prismania City",
+    "maps": [
+      55
+    ],
+    "methods": [
+      "surf"
+    ]
+  },
+  "s145": {
+    "name": "Fuchsania City",
+    "maps": [
+      56
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "s146": {
+    "name": "Zinnoberinsel",
+    "maps": [
+      57
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "newbark": {
+    "name": "Neuborkia",
+    "maps": [
+      60
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "cherry": {
+    "name": "Rosalia City",
+    "maps": [
+      67
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "violet": {
+    "name": "Viola City",
+    "maps": [
+      73
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "cianwood": {
+    "name": "Anemonia City",
+    "maps": [
+      75
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "olivine": {
+    "name": "Oliviana City",
+    "maps": [
+      77
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "ecruteak": {
+    "name": "Teak City",
+    "maps": [
+      78
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "lake": {
+    "name": "See des Zorns",
+    "maps": [
+      88
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "blackthorn": {
+    "name": "Ebenholz City",
+    "maps": [
+      89
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "s137": {
+    "name": "Silberberg",
+    "maps": [
+      90
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r19": {
+    "name": "Route 19",
+    "maps": [
+      91
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "r20": {
+    "name": "Route 20",
+    "maps": [
+      92
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "r21": {
+    "name": "Route 21",
+    "maps": [
+      93
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r40": {
+    "name": "Route 40",
+    "maps": [
+      94
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "r41": {
+    "name": "Route 41",
+    "maps": [
+      95
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "s207": {
+    "name": "Nationalpark",
+    "maps": [
+      96
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "s210": {
+    "name": "Einheitstunnel",
+    "maps": [
+      99,
+      153,
+      154
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "s197": {
+    "name": "DIGDAs Höhle",
+    "maps": [
+      106
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "s198": {
+    "name": "Mondberg",
+    "maps": [
+      107,
+      448,
+      449,
+      513
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "s200": {
+    "name": "Felstunnel",
+    "maps": [
+      108,
+      452
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "s209": {
+    "name": "Alph-Ruinen",
+    "maps": [
+      113,
+      315,
+      490,
+      491,
+      492
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "s214": {
+    "name": "Steineichenwald",
+    "maps": [
+      117
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "s216": {
+    "name": "Kesselberg",
+    "maps": [
+      119,
+      250,
+      251,
+      252
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "s217": {
+    "name": "Eispfad",
+    "maps": [
+      120,
+      237,
+      238,
+      239
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "s218": {
+    "name": "Strudelinseln",
+    "maps": [
+      121,
+      242,
+      243,
+      486
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "s219": {
+    "name": "Silberberghöhle",
+    "maps": [
+      122,
+      459,
+      460,
+      461,
+      462,
+      463,
+      464
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "s220": {
+    "name": "Dunkelhöhle",
+    "maps": [
+      123,
+      176
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "s221": {
+    "name": "Siegesstraße",
+    "maps": [
+      124,
+      178,
+      179
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "s223": {
+    "name": "Tohjo-Fälle",
+    "maps": [
+      126
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "s199": {
+    "name": "Azuria-Höhle",
+    "maps": [
+      145,
+      450,
+      451
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "s203": {
+    "name": "Seeschauminseln",
+    "maps": [
+      146,
+      453,
+      454,
+      455,
+      456
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "s224": {
+    "name": "Vertania-Wald",
+    "maps": [
+      147
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r47": {
+    "name": "Route 47",
+    "maps": [
+      151
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "r48": {
+    "name": "Route 48",
+    "maps": [
+      152
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "s204": {
+    "name": "KNOFENSA-Turm",
+    "maps": [
+      155,
+      156
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "s211": {
+    "name": "FLEGMON-Brunnen",
+    "maps": [
+      177,
+      181
+    ],
+    "methods": [
+      "land",
+      "surf",
+      "fish"
+    ]
+  },
+  "s222": {
+    "name": "Drachenhöhle",
+    "maps": [
+      253
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "s234": {
+    "name": "Felsklippentor",
+    "maps": [
+      279
+    ],
+    "methods": [
+      "surf",
+      "fish"
+    ]
+  },
+  "s205": {
+    "name": "Glockenturm",
+    "maps": [
+      332,
+      333,
+      334,
+      335,
+      336,
+      337,
+      338,
+      339,
+      341
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "s228": {
+    "name": "Felsschlundhöhle",
+    "maps": [
+      342
+    ],
+    "methods": [
+      "land"
+    ]
+  },
+  "r16": {
+    "name": "Route 16",
+    "maps": [
+      422
+    ],
+    "methods": [
+      "land"
+    ]
+  }
+}
