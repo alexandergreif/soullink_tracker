@@ -188,7 +188,8 @@ def create_app(db_path=None, base_url='http://127.0.0.1:8765'):
 
     @application.exception_handler(StoreError)
     async def store_error(_request, error):
-        return JSONResponse({'detail': error.message}, status_code=error.status)
+        headers = {'Retry-After': str(error.retry_after)} if error.retry_after is not None else None
+        return JSONResponse({'detail': error.message}, status_code=error.status, headers=headers)
 
     @application.exception_handler(RequestValidationError)
     async def invalid(_request, _error):

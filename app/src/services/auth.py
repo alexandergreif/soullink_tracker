@@ -42,6 +42,9 @@ CREATE TABLE IF NOT EXISTS auth_devices (
 CREATE TABLE IF NOT EXISTS auth_attempts (
     id TEXT PRIMARY KEY, source BLOB NOT NULL, principal BLOB, expires_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS auth_issuance (
+    recipient TEXT NOT NULL, issued_at INTEGER NOT NULL, new_account INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS auth_access_log (
     id INTEGER PRIMARY KEY, action TEXT NOT NULL, message TEXT NOT NULL, at TEXT NOT NULL
 );
@@ -97,6 +100,38 @@ def _audit(db, action, message):
     # Never record request bodies, raw codes, session cookies or device tokens.
     db.execute('INSERT INTO auth_access_log (action,message,at) VALUES (?,?,?)',
                (action, message, _iso(time())))
+
+
+def _reserve_invite(db, recipient, new_account):
+    """Reserve one activation or reset in the caller's BEGIN IMMEDIATE transaction.
+
+    The instance has one host. Limits follow that host across sessions and IPs.
+    Keep the small sliding windows independent of any currently valid codes.
+    """
+    now = int(time())
+    db.execute('DELETE FROM auth_issuance WHERE issued_at<=?', (now - 86400,))
+    rows = db.execute('SELECT recipient,issued_at,new_account FROM auth_issuance ORDER BY issued_at').fetchall()
+    accounts = [t for _, t, created in rows if created]
+    all_links = [t for _, t, _ in rows]
+    for_recipient = [t for uid, t, _ in rows if uid == recipient]
+    limits = [
+        (for_recipient, 3, 900, 'Einmallinks für dieses Konto'),
+        (all_links, 12, 900, 'Einmallinks insgesamt'),
+        (all_links, 36, 86400, 'Einmallinks insgesamt'),
+    ]
+    if new_account:
+        limits.extend([(accounts, 6, 900, 'neue Konten'), (accounts, 18, 86400, 'neue Konten')])
+    # Each list is sorted. The limit-th newest timestamp determines when one
+    # more action fits. If multiple windows apply, report the longest wait.
+    waits = [(entries[-limit] + window - now, label) for entries, limit, window, label in limits
+             if len(entries) >= limit and entries[-limit] + window > now]
+    if waits:
+        seconds, label = max(waits)
+        minutes = (seconds + 59) // 60
+        delay = 'einer Minute' if minutes == 1 else f'{minutes} Minuten'
+        raise StoreError(429, f'Grenze für {label} erreicht. Bitte in {delay} erneut versuchen. '
+                             'Vorhandene Zugänge bleiben unverändert.', retry_after=seconds)
+    db.execute('INSERT INTO auth_issuance VALUES (?,?,?)', (recipient, now, int(new_account)))
 
 
 def _account(db, account_id):
@@ -289,7 +324,8 @@ class Auth:
                 _audit(db, 'account_activated', f'{username} · Konto aktiviert.')
             return self._open_session(db, request, response, account_id, attempt)
 
-    def _invite(self, db, account_id, username):
+    def _invite(self, db, account_id, username, *, new_account=False):
+        _reserve_invite(db, account_id, new_account)
         code = _issue(db, 'join', account_id)
         _audit(db, 'invite_issued', f'Host · Einmallink für {username} erstellt.')
         return {'url': f'{self.base_url}/#join={code}', 'username': username}
@@ -376,7 +412,7 @@ class Auth:
                 db.execute('INSERT INTO accounts (id,username,username_key) VALUES (?,?,?)',
                            (account_id, data.username, name_key))
                 _audit(db, 'account_created', f'Host · Konto für {data.username} angelegt.')
-                return self._invite(db, account_id, data.username)
+                return self._invite(db, account_id, data.username, new_account=True)
 
         @application.post('/api/accounts/{account_id}/invite')
         def invite(account_id: str, request: Request):
