@@ -16,6 +16,12 @@
 .env.*
 *.spec
 .venv/
+.venv-client/
+*.sqlite
+*.sqlite-*
+*.db-*
+*.offset
+*.part
 *.nds
 *.dsv
 *.ds?
