@@ -5,6 +5,7 @@ import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import secrets
 from pathlib import Path
 import shutil
 import subprocess
@@ -52,7 +53,8 @@ IDENTITY = {"run_id": "run-1", "player_id": "user-1"}
 EVENT = {**IDENTITY, "event_id": "evt", "kind": "start", "at_ms": 1712354123000,
          "battle_id": "b-45", "pokemon_id": "12345678", "species_id": 45, "level": 8,
          "place_id": "r29", "method": "land"}
-TOKEN = "secret-unit-test-token"
+# Unique dummy credential, generated here only for the loopback test host.
+TOKEN = secrets.token_urlsafe(32)
 
 
 def package(root, base_url="http://127.0.0.1:8192"):
@@ -295,3 +297,34 @@ def test_forward_evolution(client):
     write(client.out_dir, event)
     assert client.sync()
     assert client.host.payloads[-1] == event
+
+
+@pytest.mark.skipif(os.name != "nt", reason="DPAPI is Windows-only")
+def test_failed_switch_restores_original_queue_and_binding(client, monkeypatch):
+    previous = client.out_dir
+    before = (client.root/"SoulLink.lua").read_bytes()
+    replace = tracker.replace_file
+
+    def blocked(path, data, **kwargs):
+        if path == client.target_file:
+            raise PermissionError
+        replace(path, data, **kwargs)
+
+    monkeypatch.setattr(tracker, "replace_file", blocked)
+    with pytest.raises(PermissionError):
+        client.activate({"run_id":"second", "player_id":"elsewhere", "game":"HeartGold", "name":"New"})
+    assert client.out_dir == previous
+    assert client.identity == IDENTITY
+    assert client.active_file.read_text() == client.binding
+    assert before == (client.root/"SoulLink.lua").read_bytes()
+    assert not client.target_file.exists()
+
+
+def test_close_with_backlog_keeps_unacknowledged_events(client):
+    write(client.out_dir, EVENT)
+    stop = threading.Event()
+    stop.set()
+    assert not client.sync(stop)
+    assert (client.out_dir/"event.json").is_file()
+    assert client.sync()
+    assert not (client.out_dir/"event.json").exists()

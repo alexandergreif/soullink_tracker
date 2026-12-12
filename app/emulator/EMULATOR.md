@@ -3,12 +3,14 @@
 ## So startet jeder Spieler
 
 1. Im Dashboard mit dem eigenen Konto anmelden und das eigene Spielerpaket laden. Die ZIP-Datei vollständig in einen beschreibbaren Ordner entpacken. Das Paket enthält einen persönlichen Einmalcode für die erste Anmeldung. Bitte weder Paket noch Profil weitergeben.
-2. Unter Windows mit Python 3.10 oder höher `start_spieler.bat` ausführen. Beim ersten Start innerhalb von 15 Minuten nach Erstellung des Pakets mit dem Host verbinden. Das schwarze Fenster während des Spielens geöffnet lassen. Für den Client sind keine zusätzlichen Python-Pakete nötig.
-3. In DeSmuME mit Lua 5.1 die eigene Spielkopie öffnen. Im Menü **Tools > Lua Scripting > New Lua Script Window** die erzeugte Datei **`SoulLink.lua`** aus dem entpackten Ordner laden und starten. Das Skriptfenster offen lassen. Die kleine Datei enthält die Zuordnung zum Spieler und lädt den eigentlichen Beobachter.
+2. Unter Windows x64 **`SoulLink.exe`** per Doppelklick starten. Die Laufzeit ist enthalten. Beim ersten Start innerhalb von 15 Minuten nach Erstellung des Pakets mit dem Host verbinden. Sobald „Gekoppelt“ erscheint, sind Gerät und Konto verknüpft. Das Fenster während des Spielens geöffnet lassen.
+3. Im Client **Pfad kopieren** anklicken. In DeSmuME mit Lua 5.1 die eigene Spielkopie öffnen. Im Menü **Tools > Lua Scripting > New Lua Script Window** den Pfad zur erzeugten Datei **`SoulLink.lua`** einfügen und starten. Das Skriptfenster offen lassen. Die kleine Datei enthält die Zuordnung zum Spieler und lädt den eigentlichen Beobachter.
 4. Namen des Runs, Spielerplatz im Dashboard und Edition prüfen. Bis zum gemeinsamen Start in der Lobby warten. Das Skript muss schon laufen, bevor in Professor Linds Labor der Starter gewählt wird. Die ungewählten Pokémon bleiben unberücksichtigt.
-5. Bei Verbindungsfehlern vor der nächsten Fangentscheidung auf die gemeinsame Anzeige warten. Der Client überträgt offene Ereignisse nach einem Verbindungsabbruch erneut. **Vor dem Beenden** Lua anhalten und den Versand abschließen lassen. Danach den Client mit Strg+C schließen.
+5. Bei Verbindungsfehlern vor der nächsten Fangentscheidung auf die gemeinsame Anzeige warten. Der Client überträgt offene Ereignisse nach einem Verbindungsabbruch erneut. **Neu verbinden** stößt sofort einen weiteren Versuch an. **Vor dem Beenden** Lua anhalten und warten, bis die Warteschlange leer ist. Danach auf **Schließen** klicken.
 
-Für einen anderen zugewiesenen Run erst das laufende Skript anhalten und alle ausstehenden Ereignisse senden. Client schließen, `run_wechseln.bat` starten, Nummer wählen und mit **JA** bestätigen. Anschließend `start_spieler.bat` und die neu erzeugte `SoulLink.lua` erneut starten. Für den Rückwechsel gelten dieselben Schritte. Die Auswahl erfolgt ausdrücklich, der Zugang bleibt am ursprünglichen Spielerpaket. Jeder Run und jeder Spieler hat einen eigenen Datenordner.
+Für einen anderen zugewiesenen Run erst das laufende Skript anhalten und alle ausstehenden Ereignisse senden. Im Programm **Run wechseln** anklicken, den gewünschten Run auswählen und bestätigen. Anschließend die neu erzeugte `SoulLink.lua` in DeSmuME erneut starten. Für den Rückwechsel gelten dieselben Schritte. Die Auswahl erfolgt ausdrücklich, der Zugang bleibt am ursprünglichen Spielerpaket. Jeder Run und jeder Spieler hat einen eigenen Datenordner.
+
+Falls der Betreiber die [Windows-EXE](../client/BUILD.md) nicht zum Server kopiert hat, enthält das Entwicklerpaket stattdessen `start_spieler.bat`. Dafür ist Python 3.12 unter Windows nötig. In dieser Variante den Client mit Strg+C schließen und für den Wechsel `run_wechseln.bat` starten.
 
 ## Erkennung und Grenzen
 

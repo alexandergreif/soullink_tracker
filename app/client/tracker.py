@@ -158,6 +158,7 @@ class Tracker:
             self.select_target(profile)
         self.token = None
         self.clock_offset = 0
+        self.clock_guard = threading.Lock()
         self.last_heartbeat = 0
         self.phase = None
         self.last_notice = {}
@@ -226,16 +227,19 @@ class Tracker:
             if not read_object(beat).get("message", "").startswith("Lua gestoppt"):
                 raise Problem("Bitte zuerst in DeSmuME das Lua-Skript stoppen und fünf Sekunden warten.")
         protected = dpapi(json.dumps(target).encode(), self.context)
-        old_binding = self.binding
+        previous = {**self.identity, "game": self.game, "run_name": self.run_name}
         replace_file(self.active_file, b"wechsel")
         try:
             self.check_empty()
             self.select_target(target)
+            self.prepare()
+            # Only persist a change after the new wrapper and clock work.
             replace_file(self.target_file, protected)
         except Exception:
-            replace_file(self.active_file, old_binding.encode())
+            self.select_target(previous)
+            replace_file(self.active_file, self.binding.encode())
+            self.prepare()
             raise
-        self.prepare()
         self.phase, self.last_heartbeat, self.last_file_time, self.last_beat = None, 0, None, {}
 
     def prepare(self):
@@ -256,7 +260,8 @@ class Tracker:
         self.clock()
 
     def clock(self):
-        replace_file(self.out_dir / "clock.txt", str(millis()).encode("ascii"), durable=False)
+        with self.clock_guard:
+            replace_file(self.out_dir / "clock.txt", str(millis()).encode("ascii"), durable=False)
 
     def serve_clock(self, stop):
         while not stop.wait(0.020):
@@ -364,13 +369,15 @@ class Tracker:
         valid.sort()
         return valid, unreadable
 
-    def sync(self):
+    def sync(self, stop=None):
         self.authenticate()
         self.heartbeat()
         valid, skipped = self.pending()
         failures = 0
         if self.phase == "active":
             for _, path, event in valid:
+                if stop is not None and stop.is_set():
+                    return False
                 try:
                     sidecar = path.with_suffix(".offset")
                     if not sidecar.exists():
