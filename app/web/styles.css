@@ -260,8 +260,18 @@ input[type=checkbox] { width:16px; height:16px; flex:none; margin:0; accent-colo
 .map-legend i { margin-right:5px; }
 
 /* Accounts, roster, links and journal */
-.add-account { grid-template-columns:minmax(0,320px) auto; justify-content:start; }
+.access-setup { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.access-setup section { display:flex; flex-direction:column; padding:16px 18px; border:1px solid var(--line); background:var(--panel); border-radius:12px; }
+.access-setup p { color:var(--sub); font-size:13px; margin:5px 0 15px; }
+.access-setup .actions,.add-account { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:end; margin-top:auto; padding:0; }
+.access-setup .button { grid-column:auto; min-height:43px; }
+.local-address { margin:12px 0 0; overflow-wrap:anywhere; }
+.invite strong { font-size:16px; }
+.invite .actions+p { margin-top:10px; }
 .invite .input { flex:1 1 270px; }
+@media (max-width:1060px) {
+  .access-setup { grid-template-columns:minmax(0,1fr); }
+}
 .accounts { display:grid; gap:10px; }
 .field:has([data-search="accountSearch"]) { margin-bottom:12px; max-width:420px; }
 .dialog h2, .account-choice { overflow-wrap:anywhere; }
@@ -376,7 +386,7 @@ input[type=checkbox] { width:16px; height:16px; flex:none; margin:0; accent-colo
   .mon div>small { font-size:11px; }
   .pixel-icon { width:34px; height:34px; }
   .account-top .button { margin-left:0; }
-  .player-form, .add-account { grid-template-columns:minmax(0,1fr); }
+  .player-form, .add-account, .access-setup .actions { grid-template-columns:minmax(0,1fr); }
   .link-item { padding:12px; }
   .link-title .button { font-size:13px; }
   .fields { grid-template-columns:minmax(0,1fr); }

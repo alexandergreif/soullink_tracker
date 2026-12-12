@@ -88,7 +88,23 @@ def capture(page: Page, name: str, width: int, height: int = 900):
           flush=True)
 
 
-def activate(page: Page, url: str, username: str, onboard: bool):
+def used_link(page: Page, url: str):
+    """Ein verwendeter Link muss zur normalen Anmeldung führen."""
+    page.goto(url)
+    form = page.locator('[data-form="join"]')
+    password = secrets.token_urlsafe(24)
+    form.locator("[name=password]").fill(password)
+    form.locator("[name=repeat]").fill(password)
+    with page.expect_response(lambda r: r.url.endswith("/api/join")) as retry:
+        form.locator("button[type=submit]").click()
+    assert retry.value.status == 403
+    expect(page.locator('[data-form="login"]')).to_be_visible()
+    expect(page.locator('[data-feedback]')).to_contain_text("bereits verwendet")
+    expect(page.locator('[name=password]')).to_have_value("")
+    assert "#" not in page.url
+
+
+def activate(page: Page, url: str, username: str, onboard: bool, login_url: str = ""):
     password = PASSWORDS[username]
     page.goto(url)
     operation = "setup" if onboard else "join"
@@ -102,6 +118,13 @@ def activate(page: Page, url: str, username: str, onboard: bool):
     assert "#" not in page.url
     # Explicitly exercise account login too, independently of activation.
     action(page, "logout").click()
+    expect(page.locator('[data-form="login"]')).to_be_visible()
+    wait_idle(page)
+    if login_url:
+        used_link(page, url)
+        page.goto(login_url)
+        expect(page.locator('[data-form="login"]')).to_be_visible()
+        assert "#" not in page.url
     sign_in(page, username)
 
 
@@ -118,19 +141,38 @@ def lobby(pages: list[Page], base: str, setup: str):
     host = pages[0]
     activate(host, f"{base}/#setup={setup}", TRAINERS[0], True)
     action(host, "accounts").click()
+    # Verify both copy targets without writing into the desktop's clipboard.
+    host.evaluate("""() => {
+        Object.defineProperty(navigator, 'clipboard', {value: {
+            writeText: async value => {
+                window.copyResult = value === location.origin ? 'login' :
+                    value === document.querySelector('[data-invite]')?.value ? 'private' : 'unexpected';
+            }
+        }});
+    }""")
     for guest, username in zip(pages[1:], TRAINERS[1:]):
         form = host.locator('[data-form="account"]')
         form.locator("[name=username]").fill(username)
         form.locator("button[type=submit]").click()
         expect(host.locator(".invite strong")).to_contain_text(username)
+        expect(host.locator(".invite strong")).to_contain_text("Konto aktivieren")
         wait_idle(host)
         url = host.locator("[data-invite]").input_value()
         assert url.startswith(f"{base}/#join=")
-        action(host, "hide-invite").click()
-        activate(guest, url, username, False)
+        login_url = host.locator("[data-login-url]").input_value()
+        assert login_url == base
+        action(host, "copy").click()
+        assert host.evaluate("window.copyResult") == "private"
+        action(host, "copy-login").click()
+        assert host.evaluate("window.copyResult") == "login"
+        if username == TRAINERS[2]:
+            action(host, "hide-invite").click()
+        activate(guest, url, username, False, login_url)
         expect(guest.locator("h1")).to_have_text("Noch kein Run")
         expect(host.locator(".account").filter(has_text=username).locator(".tag")).to_have_text("Aktiv")
+        expect(host.locator("[data-invite]")).to_have_count(0)
     print("OK Einrichtung, zwei Konten per Einmallink und drei getrennte Anmeldungen", flush=True)
+    print("OK getrennte Kopierziele, abgewiesene Zweitverwendung, Anmeldung ohne Link und automatisches Ausblenden", flush=True)
 
     host.locator("[data-new-run]").click()
     form = host.locator('[data-form="create"]')
@@ -507,6 +549,53 @@ def exercise_admin(pages, sim):
     print("OK Statusfehler, Konto-Sprung, Linkwiderruf, Sitzungsende, Sperren, Freigabe und Protokoll", flush=True)
 
 
+def check_limit(host: Page, request):
+    with host.expect_response(lambda r: r.status == 429 and "/api/accounts" in r.url) as reply:
+        request()
+    wait_idle(host)
+    detail = reply.value.json()["detail"]
+    assert "Minuten" in detail
+    expect(host.locator("[data-feedback].error")).to_have_text(detail)
+    expect(host.locator("[data-feedback].error")).to_be_in_viewport()
+
+
+def exercise_invites(pages: list[Page]):
+    host, guest = pages[:2]
+    username = TRAINERS[1]
+    card = host.locator(".account").filter(has_text=username)
+    renew = card.locator('[data-action="reinvite"]')
+    # Initial activation + revoked reset + this reset = three in the same window.
+    confirm_action(host, renew)
+    expect(host.locator(".invite strong")).to_contain_text("Passwort zurücksetzen")
+    url = host.locator("[data-invite]").input_value()
+    check_limit(host, lambda: confirm_action(host, renew))
+    assert host.locator("[data-invite]").input_value() == url
+    assert "#" not in host.locator("[data-login-url]").input_value()
+    action(guest, "logout").click()
+    expect(guest.locator('[data-form="login"]')).to_be_visible()
+    wait_idle(guest)
+    PASSWORDS[username] = secrets.token_urlsafe(24)
+    activate(guest, url, username, False, host.locator("[data-login-url]").input_value())
+    expect(host.locator("[data-invite]")).to_have_count(0)
+    expect(guest.locator(".player")).to_have_count(3)
+
+    # The first two accounts were created during the lobby flow.
+    form = host.locator('[data-form="account"]')
+    for i in range(3, 7):
+        account_name = f"Testplatz{i}"
+        form.locator("[name=username]").fill(account_name)
+        form.locator("button[type=submit]").click()
+        expect(host.locator(".invite strong")).to_contain_text(account_name)
+        wait_idle(host)
+        action(host, "hide-invite").click()
+    form.locator("[name=username]").fill("Testplatz7")
+    check_limit(host, lambda: form.locator("button[type=submit]").click())
+    expect(form.locator("[name=username]")).to_have_value("Testplatz7")
+    expect(host.locator(".account")).to_have_count(7)
+    expect(host.locator("[data-invite]")).to_have_count(0)
+    print("OK sichtbare HTTP-429-Hinweise für Link- und Kontolimit, vorheriger Link weiter nutzbar, Passwortwechsel und erneute Anmeldung", flush=True)
+
+
 def main():
     REPORT.mkdir(exist_ok=True)
     expect.set_options(timeout=18_000)
@@ -532,6 +621,7 @@ def main():
                     sim = Simulation(client, devices)
                     exercise_live(pages, sim)
                     exercise_admin(pages, sim)
+                    exercise_invites(pages)
                 assert not errors, errors
             finally:
                 browser.close()

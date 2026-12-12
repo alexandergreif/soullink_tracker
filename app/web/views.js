@@ -313,7 +313,7 @@ export function authScreen() {
     <div class="auth-frame">
       <section class="auth-info"><div class="eyebrow">HeartGold & SoulSilver</div>
         <h1 tabindex="-1">${label}</h1>
-        <p class="subtitle">${setup ? 'Mit dem Code im Startfenster richtest du das erste Konto für deinen Tracker ein.' : joining ? 'Wähle ein Passwort für dein Konto. Beim Zurücksetzen werden bestehende Sitzungen und Gerätekopplungen beendet.' : 'Melde dich für eure gemeinsame Live-Zentrale an.'}</p>
+        <p class="subtitle">${setup ? 'Mit dem Code im Startfenster richtest du das erste Konto für deinen Tracker ein.' : joining ? 'Mit diesem privaten Einmallink aktivierst du dein Konto oder setzt dein Passwort zurück. Beim Zurücksetzen enden alle bisherigen Sitzungen und Gerätekopplungen.' : 'Melde dich mit deinem Kontonamen und Passwort an.'}</p>
         <div data-feedback class="feedback error" role="alert"${state.message ? '' : ' hidden'}>${escape(state.message)}</div>
         <form data-form="${action}" method="post">
           ${setup && !state.setupCode ? field('Einrichtungscode','<input class="input" name="code" maxlength="256" required autocomplete="off">') : ''}
@@ -322,7 +322,7 @@ export function authScreen() {
           ${action === 'login' ? '' : field('Passwort bestätigen','<input type="password" class="input" name="repeat" minlength="12" maxlength="128" autocomplete="new-password" required>')}
           <button type="submit" class="button primary">${icon('play')}${label}</button>
         </form>
-        ${joining ? button('cancel-join','Zurück zur Anmeldung') : !setup ? '<p class="small">Für den ersten Zugang oder ein neues Passwort brauchst du einen Einmallink vom Host.</p>' : ''}
+        ${joining ? button('cancel-join','Mit vorhandenem Passwort anmelden') : !setup ? '<p class="small">Für die normale Anmeldung brauchst du keinen Einmallink. Nur für den ersten Zugang oder ein neues Passwort stellt dir der Host einen privaten Link aus.</p>' : ''}
       </section>
       <div class="welcome-art" aria-hidden="true"><div class="map-stage preview-map">${preview}</div>
         <div class="welcome-caption"><span>${icon('map')} Johto</span><span>${icon('link')} Ein Run. Ein Team.</span></div></div>
@@ -341,16 +341,37 @@ export function accountList() {
   return rows.map(accountRow).join('') || '<p class="small">Kein passendes Konto gefunden.</p>';
 }
 
+function accountAccess() {
+  const invite = state.invite;
+  const purpose = invite?.reset ? 'Passwort zurücksetzen' : 'Konto aktivieren';
+  return `<div class="access-setup">
+    <section class="login-address">
+      <h2>Normale Anmeldung</h2>
+      <p>Mit Kontoname und Passwort kann sich das ganze Team hier anmelden. Ein neuer Einmallink ist dafür unnötig.</p>
+      <div class="actions"><label class="field">Anmeldeadresse<input class="input" data-login-url readonly value="${escape(location.origin)}"></label>
+      ${button('copy-login','Adresse kopieren')}</div>
+    </section>
+    <section>
+      <h2>Neues Konto</h2>
+      <p>Du erhältst einen privaten Aktivierungslink. Den Spielerplatz vergibst du in der Lobby.</p>
+      <form class="inline-form add-account" data-form="account">${field('Kontoname · 2 bis 24 Zeichen',usernameInput)}
+        <button type="submit" class="button primary">${icon('plus')}Konto anlegen</button></form>
+    </section>
+    </div>
+    ${state.meta.mode === 'local' ? '<p class="small local-address">Diese Adressen funktionieren nur auf diesem PC. Für getrennte PCs den Tracker schließen und im privaten Netz mit start_privat.bat starten.</p>' : ''}
+    ${invite ? `<section class="note invite">
+      <strong>${purpose} · ${escape(invite.username)}</strong>
+      <p>Privater Einmallink · ${invite.expires ? 'gültig bis '+shortTime(invite.expires) : '30 Minuten gültig'}. Teile ihn nur mit dieser Person. ${invite.reset ? 'Erst beim Einlösen wird das Passwort ersetzt. Dann enden alle bisherigen Sitzungen und Gerätekopplungen.' : 'Damit legt die Person einmalig ihr Passwort fest.'}</p>
+      <div class="actions"><input class="input" aria-label="Privater Einmallink" data-invite readonly value="${escape(invite.url)}">
+      ${button('copy','Einmallink kopieren',true)}${button('hide-invite','Ausblenden')}</div>
+      <p>Danach genügt die normale Anmeldeadresse. Beim Verlassen dieser Seite wird der Einmallink ausgeblendet.</p>
+    </section>` : ''}`;
+}
+
 function accounts() {
   const host = isHost();
   return `${hero(host ? 'Konten & Geräte' : 'Mein Konto','Verwalte Browseranmeldungen und gekoppelte Geräte. Abmelden im Browser lässt den Spielerclient verbunden.',modeLabel())}
-    ${host ? `<form class="inline-form add-account" data-form="account">${field('Neuer Kontoname · 2 bis 24 Zeichen',usernameInput)}
-      <button type="submit" class="button primary">${icon('plus')}Konto anlegen</button></form>
-      <p class="small">Jedes Konto erhält einen persönlichen Aktivierungslink. Anschließend kannst du das Konto in der Lobby einem Run zuweisen. ${state.meta.mode === 'local' ? 'Diese Links sind nur auf diesem PC erreichbar. Für getrennte PCs den Tracker schließen und im privaten Netz mit start_privat.bat starten.' : 'Teile den Link nur mit dem jeweiligen Spieler.'}</p>` : ''}
-    ${state.invite ? `<section class="note invite"><strong>Einmallink für ${escape(state.invite.username)} · 30 Minuten gültig</strong>
-      <p>Der Link bleibt bis zum Verlassen der Seite sichtbar. Das Einlösen ersetzt das Passwort und beendet bisherige Sitzungen und Gerätekopplungen.</p>
-      <div class="actions"><input class="input" aria-label="Persönlicher Einmallink" data-invite readonly value="${escape(state.invite.url)}">
-      ${button('copy','Link kopieren',true)}${button('hide-invite','Ausblenden')}</div></section>` : ''}
+    ${host ? accountAccess() : ''}
     <div class="section-heading"><h2>${host ? 'Konten' : 'Gekoppelte Geräte'}</h2>${state.run ? button('lobby','Zur Lobby') : ''}</div>
     ${host && state.accounts.length > 6 ? searchField('accountSearch','Konten durchsuchen','Konto, Trainer im aktuellen Run oder Gerät') : ''}
     <section class="accounts" data-results="accountSearch">${accountList()}</section>
@@ -648,7 +669,7 @@ function accountRow(a) {
     ${a.suspended ? '<p class="small danger">Zugang gesperrt. Nach Freigabe müssen die Geräte neu gekoppelt werden.</p>' : ''}
     ${isPending && host ? `<p class="small">${a.active ? 'Passwortlink' : 'Aktivierungslink'} gültig bis ${shortTime(a.invite_expires_at)}</p>` : ''}
     <div class="actions">
-      ${host && !self && !a.suspended ? button('reinvite',a.active ? 'Passwortlink erstellen' : 'Neuer Aktivierungslink',false,target) : ''}
+      ${host && !self && !a.suspended ? button('reinvite',a.active ? 'Link zum Zurücksetzen' : 'Neuer Aktivierungslink',false,target) : ''}
       ${host && !self && isPending ? button('cancel-invite','Link widerrufen',false,target) : ''}
       ${!a.suspended && a.active ? button('logout-all','Alle Browser abmelden',false,target) : ''}
       ${host && !self ? button('suspend',a.suspended ? 'Konto freigeben' : 'Konto sperren',false,target) : ''}

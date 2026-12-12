@@ -179,8 +179,8 @@ async function poll() {
   try {
     if (!isSignedIn() || state.busy) return;
     const metadata = (++cycle % 5 === 0 || !before);
-    const checkAccounts = metadata && ['lobby','accounts','admin'].includes(state.page);
-    const checkAccess = checkAccounts && state.page === 'accounts' && state.meta.viewer === 'host';
+    const checkAccounts = (metadata || !!state.invite) && ['lobby','accounts','admin'].includes(state.page);
+    const checkAccess = metadata && state.page === 'accounts' && state.meta.viewer === 'host';
     const [run,runs,accounts,access] = await Promise.all([
       before && api(activeUrl()), metadata && api('/api/runs'),checkAccounts && api('/api/accounts'),checkAccess && api('/api/access-log')
     ]);
@@ -198,8 +198,10 @@ async function poll() {
         if (state.page === 'dashboard' && first.phase === 'lobby') state.page = 'lobby';
       }
     }
-    if (accounts && JSON.stringify(accounts) !== JSON.stringify(state.accounts)) {
+    if (accounts && (JSON.stringify(accounts) !== JSON.stringify(state.accounts) ||
+        (state.invite && !state.invite.expires))) {
       state.accounts = accounts;
+      reconcileInvite();
       refresh = true;
     }
     if (access && JSON.stringify(access) !== JSON.stringify(state.accessLog)) {
@@ -275,15 +277,34 @@ async function init(message = '') {
 }
 
 
+function reconcileInvite() {
+  const invite = state.invite;
+  if (!invite) return;
+  const account = state.accounts.find(a => a.username === invite.username);
+  // The server omits the expiry once a link has been used, revoked or has expired.
+  const expires = account?.invite_expires_at;
+  if (!expires || account.suspended || (invite.expires && invite.expires !== expires)) {
+    state.invite = null;
+    return;
+  }
+  invite.reset = account.active;
+  invite.expires = expires;
+}
+
 async function inviteAccount(data,id) {
   await task(async () => {
-    state.invite = await api('/api/accounts'+(id ? '/'+id+'/invite' : ''),'POST',data);
+    const issued = await api('/api/accounts'+(id ? '/'+id+'/invite' : ''),'POST',data);
+    state.invite = {...issued, reset:!!state.accounts.find(a=>a.id===id)?.active};
     state.accountSearch = '';
     state.message = ''; state.error = false;
-    render();
-    state.accounts = await api('/api/accounts');
-    render();
-    root.querySelector('.invite')?.scrollIntoView({block:'center'});
+    try {
+      state.accounts = await api('/api/accounts');
+      reconcileInvite();
+    } finally {
+      // Keep the new one-time URL even if refreshing account metadata fails.
+      render();
+      root.querySelector('.invite')?.scrollIntoView({block:'center'});
+    }
   });
 }
 
@@ -353,15 +374,21 @@ root.addEventListener('click', async event => {
       await api('/api/logout','POST');
       await init();
     });
-  } else if (action === 'copy') {
-    const input = root.querySelector('[data-invite]');
+  } else if (action === 'copy' || action === 'copy-login') {
+    const login = action === 'copy-login';
+    const input = root.querySelector(login ? '[data-login-url]' : '[data-invite]');
+    if (!input) return;
     input.focus(); input.select();
-    try { await navigator.clipboard.writeText(input.value); showFeedback('Persönlicher Link kopiert.'); }
-    catch { showFeedback('Der Link ist markiert. Zum Kopieren Strg+C drücken.'); }
+    try {
+      await navigator.clipboard.writeText(login ? location.origin : input.value);
+      showFeedback(login ? 'Anmeldeadresse kopiert.' : 'Privater Einmallink kopiert.');
+    } catch { showFeedback('Die Adresse ist markiert. Zum Kopieren Strg+C drücken.'); }
   } else if (action === 'hide-invite') { state.invite = null; render(true); }
   else if (action === 'reinvite') {
     const account = state.accounts.find(a => a.id === id);
-    if (account && confirm(`Neuen Link für ${account.username} erstellen? Ein früherer Einmallink für dieses Konto wird ungültig.`)) await inviteAccount(undefined,id);
+    if (!account) return;
+    const purpose = account.active ? 'Link zum Zurücksetzen des Passworts' : 'Aktivierungslink';
+    if (confirm(`${purpose} für ${account.username} erstellen? Ein früherer Einmallink wird ungültig. Für eine normale Anmeldung genügt die Anmeldeadresse.`)) await inviteAccount(undefined,id);
   } else if (action === 'revoke') {
     const account = state.accounts.find(a => a.devices.some(d=>d.id===id));
     const device = account?.devices.find(d => d.id === id);
@@ -533,7 +560,16 @@ root.addEventListener('submit', async event => {
       data.code = operation === 'setup' ? state.setupCode || data.code.trim() : state.joinCode;
     }
     await task(async () => {
-      await api('/api/'+operation,'POST',data);
+      try {
+        await api('/api/'+operation,'POST',data);
+      } catch (error) {
+        if (operation !== 'join' || ![403,410,422].includes(error.status)) throw error;
+        state.joinCode = '';
+        const next = state.meta.viewer === 'anonymous' ?
+          'Melde dich mit deinem Kontonamen und Passwort an. Falls du noch kein Passwort hast, bitte den Host um einen neuen Aktivierungslink.' :
+          'Du bist bereits angemeldet.';
+        return init('Dieser Einmallink ist ungültig, abgelaufen oder bereits verwendet. '+next);
+      }
       state.joinCode = ''; state.setupCode = '';
       await init();
     });
@@ -602,6 +638,7 @@ async function changeAccess(action,id) {
     if (self && action === 'logout-all') return init();
     if (account.username === state.invite?.username && action !== 'logout-all') state.invite = null;
     state.accounts = await api('/api/accounts');
+    reconcileInvite();
     if (state.meta.viewer === 'host') state.accessLog = await api('/api/access-log');
     render(true);
     showFeedback(message);
