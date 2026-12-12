@@ -33,6 +33,8 @@ class TestCaptureHandler(FileSystemEventHandler):
     - Validation pass/fail tracking
     """
 
+    __test__ = False  # Historical capture utility, not a pytest test case.
+
     def __init__(self, schema_path: Path, debug_log_path: Path):
         """
         Initialize the capture handler.

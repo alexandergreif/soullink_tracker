@@ -1,0 +1,29 @@
+{
+  "probe-v3.jsonl": {
+    "excluded:trainer_or_tutorial": 2,
+    "faint": 1,
+    "pending:no_recorded_outcome": 1,
+    "result:caught": 1,
+    "result:failed": 1,
+    "result:run": 25,
+    "start:method_not_recorded": 28
+  },
+  "probe-v4.jsonl": {
+    "faint": 2,
+    "result:ko": 2,
+    "result:run": 9,
+    "start:cherry:fish": 2,
+    "start:method_not_recorded": 3,
+    "start:r29:land": 5,
+    "start:r30:land": 1,
+    "starter": 1
+  },
+  "recorded_ram": {
+    "faint": 1,
+    "heartbeat:battle": 3,
+    "heartbeat:ready": 3,
+    "start:cherry:fish": 1,
+    "start:r29:land": 1,
+    "start:r30:land": 1
+  }
+}

@@ -1,694 +1,380 @@
--- =============================================================================
--- HGSS ENCOUNTER TRACKER - SOULLINK EDITION
--- =============================================================================
--- DeSmuME Lua script for real-time Pokemon encounter detection
--- Pokemon Heart Gold / Soul Silver (USA)
---
--- This script polls emulator memory every 1 second to detect wild Pokemon
--- encounters, decrypts Pokemon data structures, and exports encounter info
--- to JSON files for downstream processing by the Soullink Tracker system.
---
--- USAGE:
--- 1. Copy and customize config_template.lua with your player name and output path
--- 2. Load this script in DeSmuME: Tools > Lua Scripting > New Lua Script Window
--- 3. Run your HGSS ROM and trigger wild encounters
--- 4. JSON files will be created in your configured output directory
--- =============================================================================
-
--- =============================================================================
--- CONFIGURATION
--- =============================================================================
--- Load configuration from external file
--- Copy config_template.lua and edit with your settings
-dofile("config_template.lua")
-
--- =============================================================================
--- MEMORY ADDRESSES (HGSS USA)
--- =============================================================================
-local PARTY_POINTER_ADDR = 0x0211186C  -- Base pointer for party/battle Pokemon
-local ENEMY_OFFSET = 0x37970           -- Offset to enemy Pokemon from base
-
--- Pokemon structure offsets (from pokemon_addr)
-local PID_OFFSET = 0x00              -- Personality ID (32-bit, unencrypted)
-local CHECKSUM_OFFSET = 0x06         -- Checksum for XOR decryption (16-bit)
-local ENCRYPTED_DATA_START = 0x08    -- Start of encrypted blocks
-local LEVEL_OFFSET = 0x8C            -- Level (1 byte, unencrypted)
-local CURRENT_HP_OFFSET = 0x8E       -- Current HP (16-bit, unencrypted)
-local MAX_HP_OFFSET = 0x90           -- Max HP (16-bit, unencrypted)
-
--- Block shuffle lookup table (indexed by shift value)
-local BLOCK_SHUFFLE_TABLE = {
-    [0]  = {0, 1, 2, 3},  -- ABCD
-    [1]  = {0, 1, 3, 2},  -- ABDC
-    [2]  = {0, 2, 1, 3},  -- ACBD
-    [3]  = {0, 3, 1, 2},  -- ADBC
-    [4]  = {0, 2, 3, 1},  -- ACDB
-    [5]  = {0, 3, 2, 1},  -- ADCB
-    [6]  = {1, 0, 2, 3},  -- BACD
-    [7]  = {1, 0, 3, 2},  -- BADC
-    [8]  = {2, 0, 1, 3},  -- CABD
-    [9]  = {3, 0, 1, 2},  -- DABC
-    [10] = {2, 0, 3, 1},  -- CADB
-    [11] = {3, 0, 2, 1},  -- DACB
-    [12] = {1, 2, 0, 3},  -- BCAD
-    [13] = {1, 3, 0, 2},  -- BDAC
-    [14] = {2, 1, 0, 3},  -- CBAD
-    [15] = {3, 1, 0, 2},  -- DBAC
-    [16] = {2, 3, 0, 1},  -- CDAB
-    [17] = {3, 2, 0, 1},  -- DCAB
-    [18] = {1, 2, 3, 0},  -- BCDA
-    [19] = {1, 3, 2, 0},  -- BDCA
-    [20] = {2, 1, 3, 0},  -- CBDA
-    [21] = {3, 1, 2, 0},  -- DBCA
-    [22] = {2, 3, 1, 0},  -- CDBA
-    [23] = {3, 2, 1, 0}   -- DCBA
-}
-
--- =============================================================================
--- LEGENDARY POKEMON LIST (Species IDs)
--- =============================================================================
--- Legendary Pokemon are exempt from Soullink duplicate rule
-local LEGENDARY_SPECIES = {
-    [144] = true, -- Articuno
-    [145] = true, -- Zapdos
-    [146] = true, -- Moltres
-    [150] = true, -- Mewtwo
-    [243] = true, -- Raikou
-    [244] = true, -- Entei
-    [245] = true, -- Suicune
-    [249] = true, -- Lugia
-    [250] = true, -- Ho-Oh
-    [380] = true, -- Latias
-    [381] = true, -- Latios
-    [382] = true, -- Kyogre
-    [383] = true, -- Groudon
-    [384] = true, -- Rayquaza
-    [483] = true, -- Dialga
-    [484] = true, -- Palkia
-    [487] = true, -- Giratina
-    [493] = true  -- Arceus
-}
-
--- =============================================================================
--- SPECIES NAME LOOKUP (Gen 4 National Dex 1-493)
--- =============================================================================
--- Abbreviated table - full implementation would include all 493 species
--- For MVP, we'll include the most common HGSS encounters + legendaries
-local SPECIES_NAMES = {
-    [1] = "Bulbasaur", [2] = "Ivysaur", [3] = "Venusaur",
-    [4] = "Charmander", [5] = "Charmeleon", [6] = "Charizard",
-    [7] = "Squirtle", [8] = "Wartortle", [9] = "Blastoise",
-    [10] = "Caterpie", [11] = "Metapod", [12] = "Butterfree",
-    [13] = "Weedle", [14] = "Kakuna", [15] = "Beedrill",
-    [16] = "Pidgey", [17] = "Pidgeotto", [18] = "Pidgeot",
-    [19] = "Rattata", [20] = "Raticate",
-    [21] = "Spearow", [22] = "Fearow",
-    [23] = "Ekans", [24] = "Arbok",
-    [25] = "Pikachu", [26] = "Raichu",
-    [27] = "Sandshrew", [28] = "Sandslash",
-    [29] = "Nidoran♀", [30] = "Nidorina", [31] = "Nidoqueen",
-    [32] = "Nidoran♂", [33] = "Nidorino", [34] = "Nidoking",
-    [35] = "Clefairy", [36] = "Clefable",
-    [37] = "Vulpix", [38] = "Ninetales",
-    [39] = "Jigglypuff", [40] = "Wigglytuff",
-    [41] = "Zubat", [42] = "Golbat",
-    [43] = "Oddish", [44] = "Gloom", [45] = "Vileplume",
-    [46] = "Paras", [47] = "Parasect",
-    [48] = "Venonat", [49] = "Venomoth",
-    [50] = "Diglett", [51] = "Dugtrio",
-    [52] = "Meowth", [53] = "Persian",
-    [54] = "Psyduck", [55] = "Golduck",
-    [56] = "Mankey", [57] = "Primeape",
-    [58] = "Growlithe", [59] = "Arcanine",
-    [60] = "Poliwag", [61] = "Poliwhirl", [62] = "Poliwrath",
-    [63] = "Abra", [64] = "Kadabra", [65] = "Alakazam",
-    [66] = "Machop", [67] = "Machoke", [68] = "Machamp",
-    [69] = "Bellsprout", [70] = "Weepinbell", [71] = "Victreebel",
-    [72] = "Tentacool", [73] = "Tentacruel",
-    [74] = "Geodude", [75] = "Graveler", [76] = "Golem",
-    [77] = "Ponyta", [78] = "Rapidash",
-    [79] = "Slowpoke", [80] = "Slowbro",
-    [81] = "Magnemite", [82] = "Magneton",
-    [83] = "Farfetch'd",
-    [84] = "Doduo", [85] = "Dodrio",
-    [86] = "Seel", [87] = "Dewgong",
-    [88] = "Grimer", [89] = "Muk",
-    [90] = "Shellder", [91] = "Cloyster",
-    [92] = "Gastly", [93] = "Haunter", [94] = "Gengar",
-    [95] = "Onix",
-    [96] = "Drowzee", [97] = "Hypno",
-    [98] = "Krabby", [99] = "Kingler",
-    [100] = "Voltorb", [101] = "Electrode",
-    [102] = "Exeggcute", [103] = "Exeggutor",
-    [104] = "Cubone", [105] = "Marowak",
-    [129] = "Magikarp", [130] = "Gyarados",
-    [133] = "Eevee", [134] = "Vaporeon", [135] = "Jolteon", [136] = "Flareon",
-    [143] = "Snorlax",
-    [144] = "Articuno", [145] = "Zapdos", [146] = "Moltres",
-    [147] = "Dratini", [148] = "Dragonair", [149] = "Dragonite",
-    [150] = "Mewtwo", [151] = "Mew",
-    -- Gen 2 Pokemon
-    [152] = "Chikorita", [153] = "Bayleef", [154] = "Meganium",
-    [155] = "Cyndaquil", [156] = "Quilava", [157] = "Typhlosion",
-    [158] = "Totodile", [159] = "Croconaw", [160] = "Feraligatr",
-    [161] = "Sentret", [162] = "Furret",
-    [163] = "Hoothoot", [164] = "Noctowl",
-    [165] = "Ledyba", [166] = "Ledian",
-    [167] = "Spinarak", [168] = "Ariados",
-    [169] = "Crobat",
-    [170] = "Chinchou", [171] = "Lanturn",
-    [172] = "Pichu",
-    [173] = "Cleffa",
-    [174] = "Igglybuff",
-    [175] = "Togepi", [176] = "Togetic",
-    [177] = "Natu", [178] = "Xatu",
-    [179] = "Mareep", [180] = "Flaaffy", [181] = "Ampharos",
-    [182] = "Bellossom",
-    [183] = "Marill", [184] = "Azumarill",
-    [185] = "Sudowoodo",
-    [186] = "Politoed",
-    [187] = "Hoppip", [188] = "Skiploom", [189] = "Jumpluff",
-    [190] = "Aipom",
-    [191] = "Sunkern", [192] = "Sunflora",
-    [193] = "Yanma",
-    [194] = "Wooper", [195] = "Quagsire",
-    [196] = "Espeon", [197] = "Umbreon",
-    [198] = "Murkrow",
-    [199] = "Slowking",
-    [200] = "Misdreavus",
-    [201] = "Unown",
-    [202] = "Wobbuffet",
-    [203] = "Girafarig",
-    [204] = "Pineco", [205] = "Forretress",
-    [206] = "Dunsparce",
-    [207] = "Gligar",
-    [208] = "Steelix",
-    [209] = "Snubbull", [210] = "Granbull",
-    [211] = "Qwilfish",
-    [212] = "Scizor",
-    [213] = "Shuckle",
-    [214] = "Heracross",
-    [215] = "Sneasel",
-    [216] = "Teddiursa", [217] = "Ursaring",
-    [218] = "Slugma", [219] = "Magcargo",
-    [220] = "Swinub", [221] = "Piloswine",
-    [222] = "Corsola",
-    [223] = "Remoraid", [224] = "Octillery",
-    [225] = "Delibird",
-    [226] = "Mantine",
-    [227] = "Skarmory",
-    [228] = "Houndour", [229] = "Houndoom",
-    [230] = "Kingdra",
-    [231] = "Phanpy", [232] = "Donphan",
-    [233] = "Porygon2",
-    [234] = "Stantler",
-    [235] = "Smeargle",
-    [236] = "Tyrogue", [237] = "Hitmontop",
-    [238] = "Smoochum",
-    [239] = "Elekid",
-    [240] = "Magby",
-    [241] = "Miltank",
-    [242] = "Blissey",
-    [243] = "Raikou", [244] = "Entei", [245] = "Suicune",
-    [246] = "Larvitar", [247] = "Pupitar", [248] = "Tyranitar",
-    [249] = "Lugia", [250] = "Ho-Oh",
-    [251] = "Celebi",
-    -- Gen 3 Pokemon (Hoenn Dex)
-    [252] = "Treecko", [253] = "Grovyle", [254] = "Sceptile",
-    [255] = "Torchic", [256] = "Combusken", [257] = "Blaziken",
-    [258] = "Mudkip", [259] = "Marshtomp", [260] = "Swampert",
-    [261] = "Poochyena", [262] = "Mightyena",
-    [263] = "Zigzagoon", [264] = "Linoone",
-    [276] = "Taillow", [277] = "Swellow",
-    [278] = "Wingull", [279] = "Pelipper",
-    [280] = "Ralts", [281] = "Kirlia", [282] = "Gardevoir",
-    [293] = "Whismur", [294] = "Loudred", [295] = "Exploud",
-    [304] = "Aron", [305] = "Lairon", [306] = "Aggron",
-    [315] = "Roselia",
-    [318] = "Carvanha", [319] = "Sharpedo",
-    [333] = "Swablu", [334] = "Altaria",
-    [339] = "Barboach", [340] = "Whiscash",
-    [371] = "Bagon", [372] = "Shelgon", [373] = "Salamence",
-    [374] = "Beldum", [375] = "Metang", [376] = "Metagross",
-    [380] = "Latias", [381] = "Latios",
-    [382] = "Kyogre", [383] = "Groudon", [384] = "Rayquaza",
-    -- Gen 4 Pokemon (Sinnoh Dex)
-    [387] = "Turtwig", [388] = "Grotle", [389] = "Torterra",
-    [390] = "Chimchar", [391] = "Monferno", [392] = "Infernape",
-    [393] = "Piplup", [394] = "Prinplup", [395] = "Empoleon",
-    [396] = "Starly", [397] = "Staravia", [398] = "Staraptor",
-    [399] = "Bidoof", [400] = "Bibarel",
-    [401] = "Kricketot", [402] = "Kricketune",
-    [403] = "Shinx", [404] = "Luxio", [405] = "Luxray",
-    [406] = "Budew", [407] = "Roserade",
-    [418] = "Buizel", [419] = "Floatzel",
-    [420] = "Cherubi", [421] = "Cherrim",
-    [422] = "Shellos", [423] = "Gastrodon",
-    [443] = "Gible", [444] = "Gabite", [445] = "Garchomp",
-    [447] = "Riolu", [448] = "Lucario",
-    [459] = "Snover", [460] = "Abomasnow",
-    [461] = "Weavile",
-    [462] = "Magnezone",
-    [463] = "Lickilicky",
-    [464] = "Rhyperior",
-    [465] = "Tangrowth",
-    [466] = "Electivire",
-    [467] = "Magmortar",
-    [468] = "Togekiss",
-    [469] = "Yanmega",
-    [470] = "Leafeon",
-    [471] = "Glaceon",
-    [472] = "Gliscor",
-    [473] = "Mamoswine",
-    [474] = "Porygon-Z",
-    [475] = "Gallade",
-    [476] = "Probopass",
-    [477] = "Dusknoir",
-    [478] = "Froslass",
-    [479] = "Rotom",
-    [480] = "Uxie", [481] = "Mesprit", [482] = "Azelf",
-    [483] = "Dialga", [484] = "Palkia",
-    [485] = "Heatran",
-    [486] = "Regigigas",
-    [487] = "Giratina",
-    [488] = "Cresselia",
-    [489] = "Phione",
-    [490] = "Manaphy",
-    [491] = "Darkrai",
-    [492] = "Shaymin",
-    [493] = "Arceus"
-}
-
--- =============================================================================
--- STATE TRACKING
--- =============================================================================
-local last_exported_pid = nil  -- Track last exported personality ID to prevent duplicates
-
--- =============================================================================
--- T012: MEMORY READING FUNCTIONS
--- =============================================================================
-
--- Read 32-bit Personality ID (PID) from Pokemon data
--- @param pokemon_addr: Base address of Pokemon structure
--- @return: 32-bit PID (unsigned) or nil if invalid
-function read_personality_value(pokemon_addr)
-    if not memory.isvalid(pokemon_addr + PID_OFFSET) then
-        print("[ERROR] Invalid address for PID read: " .. string.format("0x%X", pokemon_addr))
-        return nil
-    end
-
-    local pid = memory.readdword(pokemon_addr + PID_OFFSET)
-
-    if CONFIG.enable_logging then
-        print("[INFO] Read PID: " .. pid .. " from address " .. string.format("0x%X", pokemon_addr))
-    end
-
-    return pid
+-- Soul Link • read-only DeSmuME observer (Lua 5.1). See EMULATOR.md.
+-- The local launcher passes a separate directory and immutable identity per player.
+local function log(message)
+    -- Older Windows builds display Lua console output with the ANSI codepage.
+    -- Keep files in UTF-8 but limit the console to portable characters.
+    print(("[Soul Link] " .. message):gsub("ä","ae"):gsub("ü","ue"):gsub("ö","oe")
+        :gsub("Ä","Ae"):gsub("Ü","Ue"):gsub("Ö","Oe"):gsub("ß","ss")
+        :gsub("·","-"):gsub("[^ -~]","?") .. "")
+end
+local cfg = SOULLINK_CONFIG
+if not cfg then
+    local source = debug.getinfo(1, "S").source
+    cfg = dofile((source:match("^@(.+[/\\])") or "") .. "config.lua")
+end
+assert(type(cfg) == "table" and cfg.run_id and cfg.player_id and cfg.places and cfg.out_dir,
+       "Bitte die erzeugte SoulLink.lua mit der Spielerzuordnung starten.")
+local dir = cfg.out_dir:gsub("[/\\]+$", "") .. "/"
+local function currentBinding()
+    if not cfg.binding_file then return true end
+    local file = io.open(cfg.binding_file, "rb")
+    if not file then return false end
+    local key = file:read("*l")
+    file:close()
+    return key == cfg.binding
+end
+local function read(path)
+    local f = io.open(dir .. path, "rb")
+    if not f then return end
+    local value = f:read("*l")
+    f:close()
+    return value
 end
 
--- Calculate block shuffle order from PID
--- @param pid: 32-bit Personality ID
--- @return: Table of block indices {A, B, C, D} in shuffled order
-function calculate_block_shuffle(pid)
-    -- Extract shift value from PID
-    -- Formula: (PID & 0x3E000) >> 0xD
-    local shift_value = math.floor((pid % 0x40000) / 0x2000)  -- Equivalent to (pid & 0x3E000) >> 13
-
-    local shuffle_order = BLOCK_SHUFFLE_TABLE[shift_value]
-
-    if shuffle_order == nil then
-        print("[ERROR] Invalid shift value: " .. shift_value .. " from PID: " .. pid)
-        return {0, 1, 2, 3}  -- Default to ABCD
-    end
-
-    if CONFIG.enable_logging then
-        print("[INFO] Block shuffle order for PID " .. pid .. ": " .. table.concat(shuffle_order, ", "))
-    end
-
-    return shuffle_order
+-- Publish immutable events by renaming a fully closed file on the same volume.
+-- Only this profile's replaceable status files can be removed by the observer.
+local function publish(path, value, replace)
+    local target = dir .. path
+    local tmp = target .. ".tmp"
+    local f = assert(io.open(tmp, "wb"))
+    local ok, err = f:write(value, "\n")
+    local closed, closeErr = f:close()
+    assert(ok, err)
+    assert(closed, closeErr)
+    if replace then os.remove(target) end
+    assert(os.rename(tmp, target))
 end
 
--- Decrypt species ID from encrypted Pokemon data
--- @param pokemon_addr: Base address of Pokemon structure
--- @param pid: Personality ID (for shuffle calculation)
--- @return: Species ID (1-493) or nil if decryption fails
-function decrypt_species_id(pokemon_addr, pid)
-    -- Read checksum for XOR decryption
-    if not memory.isvalid(pokemon_addr + CHECKSUM_OFFSET) then
-        print("[ERROR] Invalid address for checksum read")
-        return nil
+local function quote(text)
+    return '"' .. text:gsub('[%c"\\]', function(c)
+        return string.format("\\u%04x", c:byte())
+    end) .. '"'
+end
+
+local function json(data)
+    local parts = {}
+    for k,v in pairs(data) do
+        parts[#parts+1] = quote(k) .. ":" .. (type(v) == "number" and string.format("%.0f", v) or quote(v))
     end
+    table.sort(parts)
+    return "{" .. table.concat(parts, ",") .. "}"
+end
 
-    local checksum = memory.readword(pokemon_addr + CHECKSUM_OFFSET)
+local previousSecond, anchor, tick, precise = os.time(), nil, 0, false
+local function timestamp()
+    local now = os.time() * 1000
+    local value = tonumber(read("clock.txt") or "")
+    local fresh = value and value % 1 == 0 and value >= now - 250 and value < now + 1100
+    precise = fresh or false
+    -- Windows CRT os.clock measures elapsed time. Only interpolate after a
+    -- second boundary, and never drift into a different wall clock second.
+    local elapsed = anchor and math.floor((os.clock() - anchor) * 1000) or 0
+    local ms = fresh and value or now + math.min(999, math.max(0, elapsed))
+    tick = math.max(ms, tick + 1)
+    return tick
+end
 
-    -- Calculate block shuffle order
-    local shuffle_order = calculate_block_shuffle(pid)
+local lastState, lastBeat
+local function heartbeat(state, message, place)
+    local key = state .. message .. (place or "")
+    if key == lastState and lastBeat == os.time() then return end
+    local packet = {state=state, message=message, place_id=place, at_ms=timestamp()}
+    if not precise and state ~= "error" then
+        packet.message = message .. " · Lokale Uhr, Verbindung prüfen"
+    end
+    publish("heartbeat.json", json(packet), true)
+    if key ~= lastState then log(message) end
+    lastState, lastBeat = key, os.time()
+end
 
-    -- Species ID is in Block A, offset 8 within the block
-    -- Block size is 32 bytes (0x20)
-    -- Need to find where Block A is located after shuffling
-    local block_a_index = 0
-    for i = 0, 3 do
-        if shuffle_order[i + 1] == 0 then  -- Lua tables are 1-indexed
-            block_a_index = i
-            break
+local emitted = {}
+local function emit(kind, id, fields)
+    if emitted[id] then return end
+    local marker, filename = id .. ".state", id .. ".json"
+    if not read(marker) then
+        assert(currentBinding(), "Spielerprofil gewechselt. SoulLink.lua neu starten.")
+        fields.kind, fields.event_id = kind, id
+        fields.player_id, fields.run_id = cfg.player_id, cfg.run_id
+        fields.at_ms = fields.at_ms or timestamp()
+        if not read(filename) then publish(filename, json(fields)) end
+        publish(marker, tostring(fields.at_ms))
+        log(id .. " " .. (fields.status or tostring(fields.species_id or "")))
+    end
+    emitted[id] = true
+end
+
+local readByte = assert(memory.readbyte)
+local readWord = assert(memory.readwordunsigned or memory.readword)
+local readDword = assert(memory.readdwordunsigned or memory.readdword)
+local function u16(p) return readWord(p) % 65536 end
+local function u32(p) return readDword(p) % 4294967296 end
+local function pointer(p, bytes)
+    return p >= 0x02000000 and p % 4 == 0 and p + bytes <= 0x02400000
+end
+
+-- Generation IV PK4: 128-byte box payload seeded with its checksum, then
+-- party data with a separate PID seed. Keep products exact in a Lua double.
+local xor = assert(bit and bit.bxor, "DeSmuME mit Lua-bit wird benötigt.")
+local function step(seed)
+    return (seed * 0x4E6D + (seed % 65536) * 0x41C60000 + 0x6073) % 4294967296
+end
+local function decrypt(address, seed)
+    seed = step(seed)
+    return xor(u16(address), math.floor(seed / 65536)), seed
+end
+
+local growth = {0,0,0,0,0,0, 1,1,2,3,2,3, 1,1,2,3,2,3, 1,1,2,3,2,3}
+local attacks = {1,1,2,3,2,3, 0,0,0,0,0,0, 2,3,1,1,3,2, 2,3,1,1,3,2}
+local function mon(p)
+    local pid, flags, checksum = u32(p), u16(p+4), u16(p+6)
+    if flags ~= 0 then return end -- skip temporary decryption and corrupt records
+    local order = math.floor(pid / 8192) % 32 % 24 + 1
+    local speciesWord, ivHighWord = growth[order] * 16, attacks[order] * 16 + 9
+    local seed, sum, word, species = checksum, 0
+    for i=0,63 do
+        word, seed = decrypt(p + 8 + 2*i, seed)
+        sum = sum + word
+        if i == speciesWord then species = word end
+        if i == ivHighWord and math.floor(word / 16384) % 2 == 1 then return end -- egg
+    end
+    if sum % 65536 ~= checksum or species < 1 or species > 493 then return end
+    local level, hp, maximum
+    level, seed = decrypt(p + 0x8C, step(step(pid)))
+    hp, seed = decrypt(p + 0x8E, seed)
+    maximum = decrypt(p + 0x90, seed)
+    level = level % 256
+    if level < 1 or level > 100 or maximum < 1 or maximum > 999 or hp > maximum then return end
+    return {pid=string.format("%08X",pid), species=species, level=level, hp=hp}
+end
+
+local function partyCount(p)
+    if not pointer(p, 8 + 6*236) then return end
+    local max, count = u32(p), u32(p+4)
+    if max > 0 and max <= 6 and count <= max then return count end
+end
+
+-- The enemy is not at a fixed offset. Follow only the live field task and
+-- BattleSetup belonging to this save, this map and this battle overlay.
+local function resolve(field, save, map, child)
+    local task = u32(field + 0x10)
+    local overlay = child ~= 0 and u32(child+0xC) == 12
+    local args = overlay and u32(child+0x18)
+    local match
+    local function consider(p)
+        if not pointer(p, 0x1D4) or u32(p+0x1C0) ~= save or u32(p+0x158) ~= map then return true end
+        if u32(p+0x14) > 6 or (overlay and p ~= args) then return true end
+        for slot=1,4 do
+            local count = partyCount(u32(p+slot*4))
+            if not count or (slot <= 2 and count < 1) then return true end
         end
+        if match and match ~= p then return false end
+        match = p
+        return true
     end
-
-    -- Calculate address of Block A in shuffled data
-    local block_a_addr = pokemon_addr + ENCRYPTED_DATA_START + (block_a_index * 32)
-    local species_offset_in_block = 8
-
-    -- Read encrypted species ID (16-bit)
-    if not memory.isvalid(block_a_addr + species_offset_in_block) then
-        print("[ERROR] Invalid address for species ID read")
-        return nil
+    for depth=1,16 do
+        if task == 0 then break end
+        if not pointer(task, 0x1C) or u32(task+0x18) ~= field then return end
+        local env = u32(task+0xC)
+        if not consider(env) or (pointer(env,20) and not consider(u32(env+0x10))) then return end
+        task = u32(task)
     end
-
-    local encrypted_species = memory.readword(block_a_addr + species_offset_in_block)
-
-    -- Decrypt using checksum XOR
-    local species_id = encrypted_species
-    if species_id < 1 or species_id > 493 then
-        -- Try XOR decryption
-        species_id = bit.bxor(encrypted_species, checksum)
-    end
-
-    -- Validate species ID range
-    if species_id < 1 or species_id > 493 then
-        print("[ERROR] Decrypted species ID out of range: " .. species_id)
-        return nil
-    end
-
-    if CONFIG.enable_logging then
-        local species_name = SPECIES_NAMES[species_id] or "Unknown"
-        print("[INFO] Decrypted species ID: " .. species_id .. " (" .. species_name .. ")")
-    end
-
-    return species_id
-end
-
--- Read Pokemon level (unencrypted)
--- @param pokemon_addr: Base address of Pokemon structure
--- @return: Level (1-100) or nil if invalid
-function read_level(pokemon_addr)
-    if not memory.isvalid(pokemon_addr + LEVEL_OFFSET) then
-        print("[ERROR] Invalid address for level read")
-        return nil
-    end
-
-    local level = memory.readbyte(pokemon_addr + LEVEL_OFFSET)
-
-    if level < 1 or level > 100 then
-        print("[ERROR] Level out of range: " .. level)
-        return nil
-    end
-
-    if CONFIG.enable_logging then
-        print("[INFO] Read level: " .. level)
-    end
-
-    return level
-end
-
--- Read Pokemon HP (current and max, unencrypted)
--- @param pokemon_addr: Base address of Pokemon structure
--- @return: Table {current_hp, max_hp} or nil if invalid
-function read_hp(pokemon_addr)
-    if not memory.isvalid(pokemon_addr + CURRENT_HP_OFFSET) or
-       not memory.isvalid(pokemon_addr + MAX_HP_OFFSET) then
-        print("[ERROR] Invalid address for HP read")
-        return nil
-    end
-
-    local current_hp = memory.readword(pokemon_addr + CURRENT_HP_OFFSET)
-    local max_hp = memory.readword(pokemon_addr + MAX_HP_OFFSET)
-
-    if max_hp == 0 then
-        print("[ERROR] Max HP is zero")
-        return nil
-    end
-
-    if current_hp > max_hp then
-        print("[ERROR] Current HP exceeds max HP: " .. current_hp .. " > " .. max_hp)
-        return nil
-    end
-
-    if CONFIG.enable_logging then
-        print("[INFO] Read HP: " .. current_hp .. "/" .. max_hp)
-    end
-
-    return {current_hp = current_hp, max_hp = max_hp}
-end
-
--- =============================================================================
--- T013: ENCOUNTER DETECTION AND CLASSIFICATION
--- =============================================================================
-
--- Check if enemy Pokemon exists in battle
--- @return: Enemy Pokemon address or nil
-function check_enemy_pokemon_exists()
-    -- Read base pointer
-    if not memory.isvalid(PARTY_POINTER_ADDR) then
-        print("[ERROR] Invalid party pointer address")
-        return nil
-    end
-
-    local base_pointer = memory.readdword(PARTY_POINTER_ADDR)
-
-    if base_pointer == 0 then
-        return nil  -- No battle active
-    end
-
-    -- Calculate enemy Pokemon address
-    local enemy_addr = base_pointer + ENEMY_OFFSET
-
-    -- Validate enemy address
-    if not memory.isvalid(enemy_addr) then
-        return nil  -- Enemy slot empty
-    end
-
-    -- Check if enemy has valid data (read PID as existence check)
-    local pid = memory.readdword(enemy_addr + PID_OFFSET)
-    if pid == 0 then
-        return nil  -- No Pokemon in enemy slot
-    end
-
-    return enemy_addr
-end
-
--- Classify encounter type based on species ID
--- @param species_id: National Dex number
--- @return: "wild" or "legendary"
-function classify_encounter_type(species_id)
-    if CONFIG.track_legendaries and LEGENDARY_SPECIES[species_id] then
-        return "legendary"
-    else
-        return "wild"
-    end
-end
-
--- Detect new encounter (state machine to avoid re-exporting same Pokemon)
--- @return: Table with Pokemon data or nil if no new encounter
-function detect_new_encounter()
-    local enemy_addr = check_enemy_pokemon_exists()
-
-    if enemy_addr == nil then
-        -- No battle or enemy Pokemon not present
-        return nil
-    end
-
-    -- Read personality ID
-    local pid = read_personality_value(enemy_addr)
-    if pid == nil then
-        return nil  -- Failed to read PID
-    end
-
-    -- Check if this is the same Pokemon we already exported
-    if pid == last_exported_pid then
-        return nil  -- Already exported this encounter
-    end
-
-    -- New encounter detected! Extract full data
-    local species_id = decrypt_species_id(enemy_addr, pid)
-    if species_id == nil then
-        print("[ERROR] Failed to decrypt species ID")
-        return nil
-    end
-
-    local level = read_level(enemy_addr)
-    if level == nil then
-        return nil
-    end
-
-    local hp_data = read_hp(enemy_addr)
-    if hp_data == nil then
-        return nil
-    end
-
-    -- Classify encounter type
-    local encounter_type = classify_encounter_type(species_id)
-
-    -- Get species name
-    local species_name = SPECIES_NAMES[species_id] or "Unknown"
-
-    if CONFIG.enable_logging then
-        print("[INFO] NEW ENCOUNTER DETECTED!")
-        print("[INFO] Species: " .. species_name .. " (#" .. species_id .. ")")
-        print("[INFO] Level: " .. level)
-        print("[INFO] HP: " .. hp_data.current_hp .. "/" .. hp_data.max_hp)
-        print("[INFO] Type: " .. encounter_type)
-    end
-
-    -- Store PID to prevent re-export
-    last_exported_pid = pid
-
-    -- Return structured encounter data
+    if task ~= 0 or not match then return end
+    local enemy = u32(match+8)
     return {
-        species_id = species_id,
-        species_name = species_name,
-        level = level,
-        current_hp = hp_data.current_hp,
-        max_hp = hp_data.max_hp,
-        encounter_type = encounter_type,
-        personality_value = pid
+        addr=match, player=u32(match+4), enemy=enemy, pid=string.format("%08X",u32(enemy+8)),
+        kind=u32(match), outcome=u32(match+0x14), active=overlay,
+        system=overlay and u32(child+0x1C) or 0,
     }
 end
 
--- =============================================================================
--- T014: JSON EXPORT FUNCTIONALITY
--- =============================================================================
-
--- Generate ISO 8601 timestamp (UTC)
--- @return: Timestamp string in format "YYYY-MM-DDTHH:MM:SSZ"
-function generate_timestamp()
-    -- DeSmuME Lua does not have os.date with UTC support reliably
-    -- Use simple timestamp format (note: may not be true UTC without system config)
-    local timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ")  -- ! prefix for UTC on some systems
-    return timestamp
+local function method(setup, base)
+    local rod, terrain = u32(setup+0x1D0), u32(setup+0x150)
+    if rod == 1 and terrain == 7 then return "fish" end -- includes fishing while surfing
+    if rod ~= 0 then return end
+    local surfing = readByte(base+0xE294) == 2
+    if terrain == 7 and surfing then return "surf" end
+    if not surfing and terrain < 12 and terrain ~= 7 then return "land" end
 end
 
--- Generate JSON filename from timestamp and player name
--- @param timestamp_raw: Raw timestamp for file naming (YYYYMMDD_HHMMSS format)
--- @param player_name: Player identifier
--- @return: Filename string
-function generate_filename(timestamp_raw, player_name)
-    -- Format: encounter_YYYYMMDD_HHMMSS_PlayerName.json
-    local filename = "encounter_" .. timestamp_raw .. "_" .. player_name .. ".json"
-    return filename
-end
-
--- Build JSON structure from encounter data
--- @param pokemon_data: Table with encounter fields
--- @param timestamp: ISO 8601 timestamp
--- @return: JSON string
-function build_encounter_json(pokemon_data, timestamp)
-    -- Note: Lua does not have native JSON library
-    -- Manual JSON construction (simple but works for this schema)
-    local json = "{\n"
-    json = json .. '  "timestamp": "' .. timestamp .. '",\n'
-    json = json .. '  "player_name": "' .. CONFIG.player_name .. '",\n'
-    json = json .. '  "species_id": ' .. pokemon_data.species_id .. ',\n'
-    json = json .. '  "species_name": "' .. pokemon_data.species_name .. '",\n'
-    json = json .. '  "level": ' .. pokemon_data.level .. ',\n'
-    json = json .. '  "current_hp": ' .. pokemon_data.current_hp .. ',\n'
-    json = json .. '  "max_hp": ' .. pokemon_data.max_hp .. ',\n'
-    json = json .. '  "location_id": null,\n'  -- MVP: location detection deferred
-    json = json .. '  "location_name": "Unknown",\n'
-    json = json .. '  "encounter_type": "' .. pokemon_data.encounter_type .. '",\n'
-    json = json .. '  "status": "encountered",\n'
-    json = json .. '  "personality_value": ' .. pokemon_data.personality_value .. '\n'
-    json = json .. "}"
-
-    return json
-end
-
--- Write JSON file to disk
--- @param filepath: Full path to output file
--- @param json_content: JSON string
--- @return: true if successful, false otherwise
-function write_json_file(filepath, json_content)
-    local file, err = io.open(filepath, "w")
-
-    if not file then
-        print("[ERROR] Failed to open file for writing: " .. filepath)
-        print("[ERROR] Error: " .. tostring(err))
-        return false
-    end
-
-    file:write(json_content)
-    file:close()
-
-    if CONFIG.enable_logging then
-        print("[INFO] JSON exported: " .. filepath)
-    end
-
-    return true
-end
-
--- =============================================================================
--- T015: POLLING LOOP AND CONFIGURATION VALIDATION
--- =============================================================================
-
--- Main polling loop
-function main_loop()
-    -- Validate configuration
-    validate_config()
-
-    -- Startup message
-    print("=============================================================================")
-    print("HGSS ENCOUNTER TRACKER - SOULLINK EDITION")
-    print("=============================================================================")
-    print("[INFO] Tracker started successfully")
-    print("[INFO] Player: " .. CONFIG.player_name)
-    print("[INFO] Polling interval: " .. CONFIG.polling_interval .. "s")
-    print("[INFO] Waiting for wild Pokemon encounters...")
-    print("=============================================================================")
-
-    -- Main loop (runs every frame in DeSmuME)
-    local frame_count = 0
-    local frames_per_poll = math.floor(60 * CONFIG.polling_interval)  -- Assume 60 FPS
-
-    while true do
-        frame_count = frame_count + 1
-
-        -- Poll at configured interval
-        if frame_count >= frames_per_poll then
-            frame_count = 0
-
-            -- Detect new encounter
-            local encounter_data = detect_new_encounter()
-
-            if encounter_data ~= nil then
-                -- Generate timestamp
-                local timestamp_iso = generate_timestamp()
-                local timestamp_file = os.date("!%Y%m%d_%H%M%S")  -- For filename
-
-                -- Build JSON
-                local json_content = build_encounter_json(encounter_data, timestamp_iso)
-
-                -- Generate filename
-                local filename = generate_filename(timestamp_file, CONFIG.player_name)
-                local filepath = CONFIG.json_output_dir .. filename
-
-                -- Write to file
-                local success = write_json_file(filepath, json_content)
-
-                if success then
-                    print("[INFO] ✓ Encounter exported successfully")
-                else
-                    print("[ERROR] ✗ Failed to export encounter")
-                end
+-- Read the live player party in battle, even in trainer encounters. Its
+-- members must be present in the player's save. Do not follow enemy slots.
+local eeveeEvolution = {
+    [134]=true, [135]=true, [136]=true, [196]=true, [197]=true, [470]=true, [471]=true,
+}
+local function observeParty(party, own, saved)
+    local count = partyCount(party)
+    if not count then return end
+    for i=0,count-1 do
+        local p = party+8+236*i
+        local pid = u32(p)
+        if own[pid] then
+            local pokemon = mon(p)
+            -- Record actual party membership, including a first observation
+            -- after reloading. The host checks whether this PID was an Eevee.
+            if saved and pokemon and eeveeEvolution[pokemon.species] then
+                emit("evolution", "evolution-" .. pokemon.pid, {
+                    pokemon_id=pokemon.pid, species_id=pokemon.species, level=pokemon.level
+                })
+            end
+            if pokemon and pokemon.hp == 0 then
+                emit("faint", "faint-" .. pokemon.pid, {
+                    pokemon_id=pokemon.pid, species_id=pokemon.species, level=pokemon.level
+                })
             end
         end
-
-        -- Yield to emulator (required for DeSmuME Lua)
-        emu.frameadvance()
     end
 end
 
--- =============================================================================
--- SCRIPT ENTRY POINT
--- =============================================================================
--- Start the main loop
-main_loop()
+local pending, active, emptyLab, lastIssue
+local savedBattle = read("battle.state")
+local outcomes = {"ko", "failed", "failed", "caught", "run", "run"}
+local function battle(b, base, map, place)
+    if not b then
+        pending = nil
+        if active and not active.done then
+            lastIssue = "Kampfende fehlt. Bitte Verlauf prüfen."
+        end
+        active = nil
+        return
+    end
+    if b.kind % 2 == 1 then return "battle", "Trainerkampf · Teamüberwachung" end
+    if b.kind == 1024 then return "battle", "Fangvorführung · kein Versuch" end
+    if b.kind ~= 0 and b.kind ~= 256 and b.kind ~= 32 and b.kind ~= 4096 then
+        return "warning", "Unbekannter Kampftyp " .. b.kind .. " · Verlauf prüfen"
+    end
+    if not place then return "warning", "Unbekannter Fangort · Karte " .. map end
+    if partyCount(b.enemy) ~= 1 then return "warning", "Mehrfachkampf · Verlauf prüfen" end
+    local key = tostring(b.addr) .. "-" .. b.pid
+    if not pending or pending.key ~= key then
+        local previousKey, previousTime = (savedBattle or ""):match("^(%S+) (%d+)$")
+        pending = {key=key, resumed=previousKey==key, at=previousKey==key and tonumber(previousTime) or timestamp()}
+    end
+    if not active or active.key ~= key then
+        -- Timestamp the first encounter task, but never charge an attempt
+        -- until overlay 12 confirms the battle really started.
+        local at = pending.at
+        local id = "b-" .. b.pid .. "-" .. string.format("%.0f", at)
+        if not b.active then
+            -- A restart in the finishing parent task may still recover the
+            -- result of a previously confirmed encounter, never open a new one.
+            if not pending.resumed or b.outcome == 0 or not read("start-" .. id .. ".state") then return end
+        end
+        local enemy = mon(b.enemy+8)
+        if not enemy then return "warning", "Gegnerdaten ungültig · warte" end
+        local how = method(b.addr, base)
+        if not how then return "warning", "Fangmethode unklar · Verlauf prüfen" end
+        local binding = key .. " " .. string.format("%.0f",at)
+        if binding ~= savedBattle then
+            publish("battle.state", binding, true)
+            savedBattle = binding
+        end
+        emit("start", "start-" .. id, {
+            battle_id=id, pokemon_id=b.pid, species_id=enemy.species, level=enemy.level,
+            at_ms=at, method=how, place_id=place,
+        })
+        active = {key=key, id=id, at=at, how=how}
+        lastIssue = nil
+    end
+    if b.outcome ~= 0 and not active.done then
+        emit("result", "result-" .. active.id, {
+            battle_id=active.id, pokemon_id=b.pid, status=outcomes[b.outcome],
+            at_ms=math.max(active.at+1, timestamp()),
+        })
+        active.done = true
+    end
+    local label = ({fish="Angeln", surf="Surfen", land="Land"})[active.how]
+    return "battle", label .. (active.done and " · Ergebnis erfasst" or " · Wilder Kampf")
+end
+
+local function sample()
+    if previousSecond ~= os.time() or not lastBeat then
+        if not currentBinding() then
+            return heartbeat("error", "Spielerprofil gewechselt. SoulLink.lua neu starten.")
+        end
+        if previousSecond ~= os.time() then previousSecond, anchor = os.time(), os.clock() end
+    end
+    local code = string.char(readByte(0x02FFFE0C), readByte(0x02FFFE0D),
+                             readByte(0x02FFFE0E), readByte(0x02FFFE0F))
+    local rev = readByte(0x02FFFE1E)
+    if code == "\0\0\0\0" then return heartbeat("waiting", "Warte auf ROM") end
+    local game = ({IPGD="SoulSilver", IPKD="HeartGold", IPGE="SoulSilver", IPKE="HeartGold"})[code]
+    if not game or rev ~= 0 then
+        return heartbeat("error", "ROM nicht unterstützt · " .. code:gsub("[^A-Z0-9]","?") .. " Rev. " .. rev)
+    end
+    if game ~= cfg.game then
+        return heartbeat("error", "Falsche Edition · erwartet " .. cfg.game .. ", geladen " .. game)
+    end
+    if code ~= "IPGD" and cfg.allow_unverified ~= true then
+        return heartbeat("error", "Für " .. code .. " ist keine Erkennung freigegeben. Geprüftes Profil IPGD Rev. 0.")
+    end
+
+    local base = u32(code:sub(4) == "D" and 0x0211184C or 0x0211186C)
+    local function waiting() return heartbeat("waiting", code .. " · Warte auf Spielwelt") end
+    if not pointer(base, 0xE298) then return waiting() end
+    local field = u32(base+0x1C)
+    if not pointer(field, 0x24) then return waiting() end
+    local process, save, location = u32(field), u32(field+0xC), u32(field+0x20)
+    if not pointer(process,8) or not pointer(save,4) or not pointer(location,20) then return waiting() end
+    if save ~= base+0xCFE0 or location ~= base+0xE224 then
+        return heartbeat("error", "Speicherprofil passt nicht · " .. code)
+    end
+    local party, map, child = base+0xD080, u32(location), u32(process+4)
+    if child ~= 0 and not pointer(child,0x20) then return waiting() end
+    local count = partyCount(party)
+    if not count or u32(party) ~= 6 or map > 1000 then return waiting() end
+    local place = cfg.places[map]
+    if map == 61 then place = "newbark" end
+    -- Only the actual 0 → 1 transition in Elm's lab qualifies. Never read
+    -- the three choices or promote an existing party on script startup.
+    if map ~= 61 then emptyLab = nil
+    elseif count == 0 then emptyLab = save
+    elseif count == 1 and emptyLab == save then
+        local starter = mon(party+8)
+        if starter then
+            local id = "s-" .. starter.pid
+            emit("starter", "starter-" .. id, {
+                pokemon_id=starter.pid, species_id=starter.species, level=starter.level,
+                battle_id=id, place_id=place, method="starter",
+            })
+            emptyLab = nil
+        end
+    end
+
+    local own = {}
+    for i=0,count-1 do own[u32(party+8+236*i)] = true end
+    local b = resolve(field, save, map, child)
+    local state, message = battle(b, base, map, place)
+    if b and pointer(b.system,0x78) and u32(b.system+0x2C) == b.kind then
+        observeParty(u32(b.system+0x68), own)
+    end
+    if b then observeParty(b.player, own) end
+    observeParty(party, own, true)
+    if not b and child ~= 0 and u32(child+0xC) == 12 then
+        return heartbeat("warning", "Kampfdaten noch nicht lesbar", place)
+    end
+    if not b and savedBattle then
+        os.remove(dir .. "battle.state")
+        savedBattle = nil
+    end
+    if state then return heartbeat(state, message, place) end
+    if lastIssue then return heartbeat("warning", lastIssue, place) end
+    local label = code == "IPGD" and "Aktiv" or "Ungeprüftes Profil"
+    heartbeat("ready", label .. " · " .. code .. " · Team " .. count .. "/6 · Karte " .. map, place)
+end
+
+local previousError
+assert(emu.registerafter, "DeSmuME mit emu.registerafter erforderlich")
+emu.registerafter(function()
+    local ok, failure = pcall(sample)
+    if not ok then
+        if previousError ~= failure then log(tostring(failure)) end
+        previousError = failure
+        pcall(heartbeat, "error", "Lesen oder Export fehlgeschlagen · Lua-Konsole prüfen")
+    else
+        previousError = nil
+    end
+end)
+if emu.registerexit then
+    emu.registerexit(function() pcall(heartbeat, "waiting", "Lua gestoppt") end)
+end
+log("Aktiv - Lua-Konsole offen lassen.")
